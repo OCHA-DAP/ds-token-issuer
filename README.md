@@ -1,123 +1,122 @@
-# chd-ds-token-issuer
+# ds-token-issuer
 
-A tiny, **shared, keyless** service that hands browsers short-lived read passes
-(**SAS tokens**) so they can read map data (**PMTiles / Parquet**) directly from Azure
-Blob Storage — with **no secret stored anywhere**.
+A small shared service that gives web pages a short-lived, read-only pass to one folder
+of the team's Azure storage, so a browser can read map and data files directly from
+storage. No password or storage key is stored anywhere.
 
-- **Live endpoint:** `https://chd-ds-token-issuer.azurewebsites.net/api/token`
-- **What it is:** an Azure **Function App** (Consumption plan, Python) in resource group
-  `IMB-CHD-DataScience-EastUS2`. It runs only when called; at our traffic it's effectively free.
-- **Portal:** [open in Azure Portal](https://portal.azure.com/#@unitednations.onmicrosoft.com/resource/subscriptions/3767353a-61dc-440a-b098-a362318edbe0/resourceGroups/IMB-CHD-DataScience-EastUS2/providers/Microsoft.Web/sites/chd-ds-token-issuer)
+- **Address:** `https://chd-ds-token-issuer.azurewebsites.net/api/token`
+- **Runs as:** the Azure Function App `chd-ds-token-issuer` (details in
+  [docs/infrastructure.md](docs/infrastructure.md))
+- **Used by:** every page listed in the allow-list in [`function_app.py`](function_app.py)
 
-## Why this exists
+The code lived in `OCHA-DAP/ds-geospatial-impact-estimates` (folder `token-issuer/`)
+until December 2026. Its history moved here with it. Why it moved:
+[ADR-0002](docs/decisions/0002-own-repository-with-review-as-the-gate.md).
 
-Browsers read big map files straight from blob storage (fast, cloud-native). To do that
-they need *some* credential. You never hand out the storage **account key** (it can do
-everything, forever). Instead this service mints a **SAS**: read-only, scoped to one
-folder, expires in 24h. It authenticates as the Function's **managed identity** (an Azure
-"badge"), so there is no key or password stored in config. See ADR-0022.
+## How it works
 
-## How to call it
+```mermaid
+sequenceDiagram
+    participant B as Browser (a public page)
+    participant I as Token issuer (this service)
+    participant A as Azure sign-in
+    participant S as Storage (imb0chd0dev)
+    B->>I: GET /api/token?app=flood-labels&tier=platinum
+    I->>I: Is this app and tier on the allow-list? If not: 400
+    I->>A: As my own identity, give me a signing key (valid 24 h)
+    I->>B: A pass for that one folder: read and list only, 24 h
+    B->>S: Read files in that folder, pass attached
+    S->>B: File contents
+```
+
+The pass is an Azure *SAS token*. The service signs it with a key that Azure issues to
+the service's own identity for 24 hours (a *user delegation key*), which is why no
+storage key has to be kept in any setting. Background and the options that were
+rejected: [ADR-0001](docs/decisions/0001-keyless-sas-token-issuer.md).
+
+## Calling it
 
 ```
-GET /api/token?app=<app-id>&tier=<staging|prod>
+GET /api/token?app=<app>&tier=<tier>
 ```
 
-- `app` (default `satellite-viewer`) and `tier` (default `prod`) pick **which folder** the
-  token is scoped to. A bare `GET /api/token` returns the default (satellite-viewer / prod).
-- Returns JSON. One request = **one** token, for the one scope you asked for.
+`app` and `tier` choose one entry of the allow-list. With no parameters the service
+answers for `app=satellite-viewer`, `tier=prod`.
 
 ```jsonc
 {
   "account": "imb0chd0dev",
   "container": "projects",
   "base_url": "https://imb0chd0dev.blob.core.windows.net/projects/ds-geospatial-impact-estimates",
-  "platinum_dir": "platinum-prod",     // the scoped folder (prod here; "platinum" for staging)
-  "sas": "st=…&se=…&sp=rl&sr=d&sig=…", // the read pass itself; read-only, ~24h, this folder only
-  "mode": "delegation-platinum",       // keyless (user-delegation). "scoped-platinum" would mean a fallback
+  "platinum_dir": "platinum-prod",      // the folder the pass covers, under base_url
+  "sas": "st=...&se=...&sp=rl&sr=d&...", // the pass: append it to a file address
+  "mode": "delegation-platinum",
   "expires": "2026-07-14T18:07:03Z"
 }
 ```
 
-Unknown `app`/`tier` → **HTTP 400** (that's the security gate — you can only get a token for
-a folder someone deliberately registered below).
+An app or tier that is not on the allow-list gets **400**. If Azure cannot issue the
+signing key, the answer is **503** with `"error": "mint_failed"`.
 
-## How a frontend uses it
-
-Fetch the token once on load, keep it in memory, use `sas` + `base_url` to read tiles.
-Re-fetch before it expires.
+In a page:
 
 ```js
 const t = await fetch(
-  "https://chd-ds-token-issuer.azurewebsites.net/api/token?app=satellite-viewer&tier=prod"
-).then(r => r.json());
-// e.g. a PMTiles source:
-const url = `${t.base_url}/${t.platinum_dir}/buildings/building_flags.pmtiles?${t.sas}`;
+  "https://chd-ds-token-issuer.azurewebsites.net/api/token?app=flood-labels&tier=platinum"
+).then((r) => r.json());
+const url = `${t.base_url}/${t.platinum_dir}/catalog.json?${t.sas}`;
 ```
 
-The browser talks to the issuer **only** to get the token; all the actual map bytes go
-**directly** browser→blob. (The storage account also needs CORS to allow the app's origin.)
+Fetch once when the page loads, keep the answer in memory, and fetch again before
+`expires`. The field names are a fixed contract: live pages read `base_url`,
+`platinum_dir` and `sas`, and tests in this repository stop them from changing.
 
-## Registered apps (the allow-list) — how to add one
+## Who can get a pass, and why that is safe
 
-The registered apps live in one place: the `ALLOWLIST` dict in [`function_app.py`](./function_app.py).
-Each key is a valid `?app=` value; each maps to a storage account + folder.
+The address is open: anyone can ask, with no sign-in. What protects the data is that a
+pass exists only for folders on the allow-list, and each pass is read-only, limited to
+that folder, and expires after 24 hours.
 
-To add an app:
-1. Add an entry to `ALLOWLIST` (account, container, `project_prefix` = the folder, and the
-   `dirs` its `?tier=` values map to).
-2. If the new app's data is in a **different storage account**, that account needs the same
-   role grant (see below) for our identity.
-3. Redeploy: `./deploy.sh`.
+So the allow-list is the control. **An entry makes its folder public.** The service's
+identity can read the whole `imb0chd0dev` storage account, so one careless entry could
+publish any folder in it. That is why every change to this repository needs an approval
+from a code owner before it can merge, and why only merged code is deployed.
 
-Then `GET /api/token?app=<new-id>` works and is scoped to that app's folder.
+Only public data may be registered. Data that must stay private does not belong behind
+this service at all.
 
-## Permissions it depends on
+## Adding an app
 
-The Function's **system-assigned managed identity**
-(principal `ab58f738-0a28-4b2c-a69f-96800e6630d8`) must hold **`Storage Blob Data Reader`**
-on each **storage account** it mints tokens for — at **account scope** (required for the
-`getUserDelegationKey` call). Assigning a role needs **Owner / User Access Administrator**
-(plain Contributor can't) — so this grant is an **IT / admin** step. Currently granted on
-`imb0chd0dev`.
+Open a pull request that adds an entry to the allow-list. The steps, the questions a
+reviewer asks, and what to do when the data is in another storage account are in
+[docs/adding-an-app.md](docs/adding-an-app.md).
 
-> Gotcha: "Reader" (management-plane) is **not** the same as "Storage Blob Data Reader"
-> (data-plane). Only the latter works.
+## Deploying
 
-## Deploy / redeploy
-
-`func` Core Tools are **not** assumed to be installed. `deploy.sh` handles the
-Linux-Consumption-Python quirks (vendored deps + external run-from-package):
+Merged code reaches the live service with one script, which checks every registered app
+afterwards and puts the previous version back by itself if a check fails:
 
 ```bash
-cd token-issuer
-./deploy.sh            # builds vendored package, uploads to blob, points the app at it, restarts
-./deploy-zip.sh        # same package; storage key from the app's AzureWebJobsStorage setting, no listKeys (see below)
+scripts/deploy.sh
 ```
 
-`deploy.sh` needs `listKeys` on the runtime storage account `chd0tokenissuer`, which the
-standing team role (Website Contributor on the RG) does not have. `deploy-zip.sh` is the
-same mechanism with the key taken from the app's own `AzureWebJobsStorage` setting, which
-that role can read. Use it for routine redeploys.
+Who can run it, what it does step by step, and how to go back to an older version:
+[docs/deploy.md](docs/deploy.md).
 
-> **Do not use `az functionapp deployment source config-zip` here.** It was the team KB's
-> documented keyless route (verified 2026-07-30), but az CLI 2.77.0 (2026-09-25) uploaded
-> the zip's *path string* as the package blob and pointed the app at it — every registered
-> app answered 503 until `deploy-zip.sh` re-deployed the real package.
+## Working on the code
 
-## Security model (why the SAS being public is fine)
+```bash
+uv run pytest                              # contract, token limits, allow-list rules
+uv run ruff check .                        # lint
+uv run python scripts/verify.py            # check the live service (no sign-in needed)
+scripts/host_check.sh "$(scripts/build.sh)"  # start the package in the Functions runtime (Docker)
+```
 
-The endpoint is **anonymous** — anyone can fetch a token. That's intentional: the SAS is
-**read-only**, **scoped to the published tiles only**, and **expires in ~24h**. It grants
-nothing a normal app visitor couldn't already read. It is **not** the account key; it can't
-write, delete, or reach other folders. If a future app serves *sensitive* data, gate the
-endpoint (API key / allowed-origins / Entra sign-in) before registering it.
-
-## Resources
-
-| Thing | Value |
+| Path | What it is |
 |---|---|
-| Function App | `chd-ds-token-issuer` (Consumption, Linux, Python 3.11) |
-| Runtime storage | `chd0tokenissuer` (its own bookkeeping; no project data) |
-| Resource group | `IMB-CHD-DataScience-EastUS2` (sub OCHA-PROD, `3767353a-…`) |
-| Identity | system-assigned MI `ab58f738-0a28-4b2c-a69f-96800e6630d8` |
+| `function_app.py` | The service: the allow-list and the one HTTP function |
+| `host.json` | Azure Functions host settings |
+| `pyproject.toml`, `uv.lock` | Libraries and their exact versions |
+| `scripts/` | Build, deploy, go back, and check |
+| `tests/` | What the checks on every pull request assert |
+| `docs/decisions/` | Decision records: why things are the way they are |

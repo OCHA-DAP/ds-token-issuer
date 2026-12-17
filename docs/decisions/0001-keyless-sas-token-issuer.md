@@ -6,6 +6,12 @@ deciders: data science team (zackarno, with a colleague's SAS-minting guide)
 
 # Keyless SAS token issuer as a standalone shared Azure Function
 
+> This record was ADR-0022 in `OCHA-DAP/ds-geospatial-impact-estimates` and moved here
+> with the code on 17 December 2026. Where it says the code is in `token-issuer/` and is
+> deployed with `deploy.sh`, read [ADR-0002](0002-own-repository-with-review-as-the-gate.md)
+> and [ADR-0003](0003-one-deploy-script-with-a-way-back.md). Other ADR numbers in the
+> text (ADR-0011) refer to that repository.
+
 ## Context and Problem Statement
 
 The client-side serving model (ADR-0011) has browsers read PMTiles/Parquet directly from
