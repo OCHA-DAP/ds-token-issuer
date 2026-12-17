@@ -1,0 +1,19 @@
+# Weekly pull requests for newer versions of the libraries in uv.lock and of the
+# GitHub Actions pinned in .github/workflows. Each goes through the same checks and
+# review as any other change.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

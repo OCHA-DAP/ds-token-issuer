@@ -1,0 +1,56 @@
+# Checks that run on every pull request and on every push to main.
+# All three jobs must pass before a pull request can merge (see the ruleset on main).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: The lock file matches pyproject.toml
+        run: uv lock --check
+      - name: Python
+        run: uv run --frozen ruff check .
+      - name: Shell scripts
+        run: shellcheck -x -P scripts scripts/*.sh
+
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The response contract, what a token allows, and the allow-list rules.
+      - run: uv run --frozen pytest -v
+
+  package:
+    name: Package starts in the Functions runtime
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Build the package exactly as a deploy would
+        id: build
+        run: echo "zip=$(scripts/build.sh)" >> "$GITHUB_OUTPUT"
+      - name: Start it in Microsoft's Functions runtime and call it
+        run: scripts/host_check.sh "${{ steps.build.outputs.zip }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ steps.build.outputs.zip }}
+          retention-days: 14
+          if-no-files-found: error

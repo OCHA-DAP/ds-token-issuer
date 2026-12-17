@@ -1,0 +1,8 @@
+# Every change needs an approval from one of these people before it can merge.
+#
+# Why everything, not only the allow-list: the service's address is open to anyone, and
+# whatever code is deployed runs as an identity that can read the whole imb0chd0dev
+# storage account. The allow-list decides which folders become public; the code, the
+# build and the workflows decide whether the allow-list is honoured. A reviewer's
+# approval is the control on both.
+*   @zackarno @t-downing
