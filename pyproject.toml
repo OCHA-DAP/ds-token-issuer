@@ -1,0 +1,45 @@
+[project]
+name = "ds-token-issuer"
+version = "0.0.0"
+description = "Shared keyless SAS token issuer for the CHD data science team's public data pages"
+readme = "README.md"
+# The Function App runs Python 3.11 (linuxFxVersion "Python|3.11"). Keep in step with it.
+requires-python = ">=3.11,<3.12"
+# Runtime dependencies. scripts/build.sh vendors exactly the versions in uv.lock.
+dependencies = [
+    "azure-functions",
+    "azure-identity",
+    "azure-storage-file-datalake",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+# An application, not a library: nothing to build or install as a package.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = [
+    "S101", # assert is how pytest works
+]
+
+[tool.ruff.lint.extend-per-file-ignores]
+# function_app.py is kept byte-for-byte as it was reviewed in
+# ds-geospatial-impact-estimates until its first change here goes through review.
+"function_app.py" = ["UP017"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]

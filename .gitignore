@@ -1,0 +1,15 @@
+# build output of scripts/build.sh
+dist/
+build/
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# Azure Functions local files
+local.settings.json
+.python_packages/
+# never commit a saved app setting (it carries a storage token)
+*.rollback
+.env
