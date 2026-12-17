@@ -40,8 +40,9 @@ load_storage_connection() {
   conn="$(az functionapp config appsettings list -g "$RG" -n "$APP" \
     --query "[?name=='AzureWebJobsStorage'].value | [0]" -o tsv)" \
     || fail "could not read the app's settings. Your account needs Website Contributor on $APP."
-  [ -n "$conn" ] && [ "$conn" != "None" ] \
-    || fail "the app has no AzureWebJobsStorage setting; cannot reach its package storage"
+  if [ -z "$conn" ] || [ "$conn" = "None" ]; then
+    fail "the app has no AzureWebJobsStorage setting; cannot reach its package storage"
+  fi
   export AZURE_STORAGE_CONNECTION_STRING="$conn"
 }
 
