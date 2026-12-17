@@ -64,6 +64,14 @@ package_name_of() {
 # data for an hour, so a wrong value must stop the script, not be discovered by users.
 point_app_at() {
   local url="$1" expect_name stored
+  # Refuse anything that is not the address of a zip in the package container. An
+  # empty or half-built address would be stored faithfully, pass the read-back below,
+  # and restart the app with no code.
+  case "$url" in
+    https://*.blob.core.windows.net/"$PACKAGE_CONTAINER"/*.zip\?*sig=*) ;;
+    *) fail "refusing to point the app at something that is not a package address \
+(got ${#url} characters). The app was NOT changed." ;;
+  esac
   expect_name="$(package_name_of "$url")"
   az functionapp config appsettings set -g "$RG" -n "$APP" \
     --settings "$PACKAGE_SETTING=$url" -o none
@@ -77,7 +85,11 @@ point_app_at() {
 # can restart at any time. The token is read-only and reaches this one file.
 package_url_for() {
   local name="$1" expiry
-  expiry="$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc)+d.timedelta(days=1825)).strftime("%Y-%m-%dT%H:%MZ"))')"
+  # uv's Python, not "python3": on a machine with pyenv, python3 can be a shim that
+  # fails when the pinned version is not installed.
+  expiry="$(uv run --frozen python -c 'import datetime as d; print((d.datetime.now(d.UTC)+d.timedelta(days=1825)).strftime("%Y-%m-%dT%H:%MZ"))')" \
+    || fail "could not work out an expiry date for the package address"
+  [ -n "$expiry" ] || fail "could not work out an expiry date for the package address"
   az storage blob generate-sas --container-name "$PACKAGE_CONTAINER" --name "$name" \
     --permissions r --expiry "$expiry" --https-only --full-uri -o tsv
 }

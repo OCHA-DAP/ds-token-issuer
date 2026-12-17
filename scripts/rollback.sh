@@ -13,7 +13,7 @@
 # Needs: az signed in to OCHA-PROD with Website Contributor on the app.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-need az uv python3
+need az uv
 cd "$REPO_ROOT"
 
 usage() { sed -n '2,7p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -41,7 +41,10 @@ case "$1" in
     [ "$bytes" -gt 1000000 ] || fail "$target is only $bytes bytes, too small to be a package"
     now="$(package_name_of "$(current_package_url)")"
     say "the app runs $now; switching to $target"
-    point_app_at "$(package_url_for "$target")"
+    # On its own line: a failure inside "$(...)" used as an argument would not stop
+    # the script, and an empty address would reach the app.
+    target_url="$(package_url_for "$target")"
+    point_app_at "$target_url"
     uv run --frozen python scripts/verify.py --wait 300 \
       || fail "checks did not all pass after switching to $target (see above; apps registered
 after that package was built are expected to show NOT DEPLOYED)"

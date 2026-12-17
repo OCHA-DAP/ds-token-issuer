@@ -17,7 +17,7 @@
 #      checks again, and exits with an error.
 #
 # Needs: az signed in to OCHA-PROD with Website Contributor on the app, plus uv, zip,
-# unzip, git and python3. It reads the app's storage connection from the app's own
+# unzip and git. It reads the app's storage connection from the app's own
 # settings; nothing secret is printed or written inside the repository.
 #
 # Never deploy this app with `az functionapp deployment source config-zip`: on
@@ -25,7 +25,7 @@
 # that uses the service lost its data for an hour.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-need az uv zip unzip git python3
+need az uv zip unzip git
 cd "$REPO_ROOT"
 
 say "checks before touching anything"
