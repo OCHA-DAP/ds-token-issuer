@@ -7,8 +7,8 @@ Anyone whose Azure account holds **Website Contributor** on the Function App
 science team's ADM accounts. The script needs `az`, `uv`, `zip`, `unzip`, `git` and
 `python3`.
 
-Deploys from GitHub Actions are planned and wait on a deploy identity from OCHA IT
-([ADR-0003](decisions/0003-one-deploy-script-with-a-way-back.md)).
+Deploys from GitHub Actions wait on a deploy identity from OCHA IT; see
+[Deploys from GitHub](#deploys-from-github) below.
 
 ## Deploy
 
@@ -69,6 +69,42 @@ uv run python scripts/verify.py
 
 This uses only the public address, so it needs no Azure sign-in. The same check runs
 every morning in GitHub Actions (workflow *Live check*).
+
+## Deploys from GitHub
+
+The workflow `.github/workflows/deploy.yml` runs `scripts/deploy.sh` after the checks
+pass on `main`, so a merge deploys itself. It signs in to Azure without any stored
+password: GitHub issues the job a short-lived identity token, and Azure accepts that
+token for one managed identity.
+
+Before the workflow can work, four things must exist:
+
+1. **The identity** (OCHA IT): a user-assigned managed identity in resource group
+   `IMB-CHD-DataScience-EastUS2`, with **Website Contributor** on `chd-ds-token-issuer`
+   only. Its own identity, not one shared with another app: whichever repository an
+   identity trusts can deploy every app that identity has a role on.
+2. **The trust** (IT, or the team if it holds Managed Identity Contributor on the
+   identity): a federated credential on that identity with exactly
+
+   | Field | Value |
+   |---|---|
+   | Issuer | `https://token.actions.githubusercontent.com` |
+   | Subject | `repo:OCHA-DAP@5087346/ds-token-issuer@1501152000:environment:production` |
+   | Audience | `api://AzureADTokenExchange` |
+
+   The subject was read from a real run of this repository on 17 December 2026. Azure
+   accepts a wrong subject without complaint and the sign-in then fails, so copy it
+   exactly. The numbers are GitHub's IDs for the organisation and the repository; the
+   name-only form (`repo:OCHA-DAP/ds-token-issuer:...`) does not match for this
+   repository.
+3. **Three variables** on the `production` environment of this repository (Settings,
+   Environments). They are identifiers, not secrets:
+   `AZURE_CLIENT_ID` (the identity's client ID), `AZURE_TENANT_ID`,
+   `AZURE_SUBSCRIPTION_ID` (`3767353a-61dc-440a-b098-a362318edbe0`).
+4. **The `production` environment limited to `main`**: already set.
+
+Then start the workflow once by hand (Actions, Deploy, Run workflow) and read its log
+before relying on it.
 
 ## What not to do
 

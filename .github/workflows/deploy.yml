@@ -1,0 +1,57 @@
+# Deploy main to the live Function App after its checks pass.
+#
+# NOT ACTIVE YET. It needs a deploy identity from OCHA IT (requested 17 December 2026).
+# docs/deploy.md, "Deploys from GitHub", lists what has to exist before this is merged.
+#
+# How it signs in: GitHub gives the job a short-lived identity token that says "I am a
+# job of OCHA-DAP/ds-token-issuer in the production environment". Azure is told to
+# accept exactly that for one managed identity, which holds Website Contributor on the
+# Function App and nothing else. No password is stored anywhere.
+#
+# What it runs: scripts/deploy.sh, the same script a person runs. It checks the live
+# service afterwards and puts the previous package back if a check fails.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+# One deploy at a time, in order; never cancel one halfway through a switch.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to chd-ds-token-issuer
+    # After CI succeeded on a push to main, or started by hand (main only: the
+    # production environment refuses any other branch).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    environment: production
+    permissions:
+      id-token: write # to ask GitHub for the identity token
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The commit CI just checked, with history so the script can confirm it is on main.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Sign in to Azure as the deploy identity
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy, check, and go back if a check fails
+        run: scripts/deploy.sh
