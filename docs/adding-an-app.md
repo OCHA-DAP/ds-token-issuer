@@ -15,25 +15,30 @@ have the pipeline write the public part to its own folder and register that.
 
 1. **Check the folder exists** in storage. The checks after a deploy list every
    registered folder; a missing one fails the deploy.
-2. **Add the entry** to `ALLOWLIST` in `function_app.py`:
+2. **Add the entry** to [`allowlist.json`](../allowlist.json):
 
-   ```python
-   # Which page reads this, and what the folder holds.
+   ```json
    "my-app": {
-       "account": "imb0chd0dev",
-       "container": "projects",
-       "project_prefix": "ds-my-project",         # folder inside the container
-       "dirs": {"data": "processed/site-data"},   # tier name -> folder under project_prefix
-   },
+     "page": "Which page reads this, with its address.",
+     "holds": "What the folder holds and which pipeline writes it.",
+     "account": "imb0chd0dev",
+     "container": "projects",
+     "project_prefix": "ds-my-project",
+     "dirs": { "data": "processed/site-data" }
+   }
    ```
 
-   The page then calls `/api/token?app=my-app&tier=data` and reads
+   `project_prefix` is the folder inside the container; `dirs` maps each tier name to
+   a folder under it. The page then calls `/api/token?app=my-app&tier=data` and reads
    `projects/ds-my-project/processed/site-data/...`.
 
    Register the narrowest folder the page needs. Use several tiers when the page reads
-   several folders.
-3. **Run the checks**: `uv run pytest`. They refuse an entry with an empty or odd path,
-   an unknown storage account, or a name that is not lower-case words joined by hyphens.
+   several folders. `page` and `holds` are required: they are what a reviewer, and
+   anyone reading the list later, has to go on.
+3. **Run the checks**: `uv run pytest`. The list is refused if an entry has an empty or
+   odd path, an unknown storage account, a missing description, an unexpected field, or
+   a name that is not lower-case words joined by hyphens. The service applies the same
+   rules when it starts, and does not start with a list that breaks one.
 4. **Open a pull request** and fill in the allow-list checklist. A code owner reviews
    whether the folder is public and narrow enough.
 5. **After merge, deploy** ([deploy.md](deploy.md)). The deploy checks your entry
@@ -50,7 +55,7 @@ account (including `imb0chd0prod`):
    the role **Storage Blob Data Reader** on that storage account. The team cannot assign
    roles itself.
 2. Once granted, add the account to `ACCOUNTS_THE_IDENTITY_CAN_READ` in
-   `tests/test_allowlist_policy.py`, in the same pull request as the entry.
+   `allowlist.py`, in the same pull request as the entry.
 
 Think before asking: the grant lets the service read the *whole* account, and from then
 on one allow-list entry can publish any folder in it.

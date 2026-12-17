@@ -23,7 +23,8 @@ pkg="$work/pkg"; site="$pkg/.python_packages/lib/site-packages"
 mkdir -p "$site" "$REPO_ROOT/dist"
 
 say "code at commit $sha" >&2
-cp function_app.py host.json "$pkg/"
+# Everything the service needs at run time. A new module or data file must be added here.
+cp function_app.py allowlist.py allowlist.json host.json "$pkg/"
 
 say "dependencies from uv.lock, for $PLATFORM / Python $PYVER" >&2
 uv export --frozen --no-dev --no-emit-project --format requirements-txt \
@@ -38,7 +39,7 @@ rm -f "$out"
 # Checks on the finished zip. Each one is a way a build has gone wrong before, or would
 # go wrong silently.
 listing="$(unzip -Z1 "$out")"
-for required in function_app.py host.json requirements.txt; do
+for required in function_app.py allowlist.py allowlist.json host.json requirements.txt; do
   grep -qx "$required" <<<"$listing" || fail "$required is not at the top of the zip"
 done
 grep -q '^\.python_packages/lib/site-packages/azure/functions/' <<<"$listing" \
