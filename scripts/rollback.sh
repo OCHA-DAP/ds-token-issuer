@@ -42,7 +42,7 @@ case "$1" in
     now="$(package_name_of "$(current_package_url)")"
     say "the app runs $now; switching to $target"
     point_app_at "$(package_url_for "$target")"
-    uv run --frozen python scripts/verify.py --wait 300 \
+    uv run --frozen python scripts/verify.py --wait 300 --allow-no-version \
       || fail "checks did not all pass after switching to $target (see above; apps registered
 after that package was built are expected to show NOT DEPLOYED)"
     ;;

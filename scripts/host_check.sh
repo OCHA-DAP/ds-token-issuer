@@ -5,14 +5,15 @@
 #
 # This is the check that the package would start on Azure: the runtime has to find the
 # function inside the zip, load every library, and answer. It runs in CI on Linux, the
-# platform Azure uses. Two calls are made:
+# platform Azure uses. Three calls are made:
 #   - an unregistered app must get 400 (the function loaded and the gate works);
 #   - a registered app must get 503 "mint_failed" (the Azure libraries loaded and ran
 #     as far as asking for an identity, which a test container does not have).
+#   - /api/version must name the commit the package was built from.
 # A real token cannot be made here; scripts/verify.py checks that after a deploy.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-need docker unzip curl
+need docker unzip curl python3
 
 zip_path="${1:?usage: scripts/host_check.sh <package.zip>}"
 [ -f "$zip_path" ] || fail "no such file: $zip_path"
@@ -58,4 +59,9 @@ if [ "$code" != "503" ] || [[ "$json" != *'"mint_failed"'* ]]; then
   fail "a registered app got $code ($json), expected 503 mint_failed without an identity"
 fi
 say "registered app -> 503 mint_failed (libraries loaded; no identity in a test container)"
+
+want="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$work/wwwroot/build_info.json")"
+got="$(curl -s -m 60 "http://127.0.0.1:$PORT/api/version" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
+[ "$got" = "$want" ] || fail "/api/version says $got but the package was built from $want"
+say "/api/version -> $got"
 say "the package starts and answers in the Functions runtime"
