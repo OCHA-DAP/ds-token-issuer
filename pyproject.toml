@@ -36,10 +36,5 @@ ignore = [
     "S101", # assert is how pytest works
 ]
 
-[tool.ruff.lint.extend-per-file-ignores]
-# function_app.py is kept byte-for-byte as it was reviewed in
-# ds-geospatial-impact-estimates until its first change here goes through review.
-"function_app.py" = ["UP017"]
-
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]

@@ -13,7 +13,7 @@ Endpoint: GET /api/token?app=<id>&tier=<staging|prod>
 
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs
 
 import azure.functions as func
@@ -24,61 +24,15 @@ from azure.storage.filedatalake import (
     generate_directory_sas,
 )
 
+from allowlist import load_allowlist
+
 app = func.FunctionApp()
 
 # Allow-list: which apps may get tokens, and for exactly which scope. A shared issuer
-# NEVER mints for a caller-supplied arbitrary path — only these. Add an app = add an
-# entry here (+ a Storage Blob Data Reader grant if it's a new storage account).
-ALLOWLIST = {
-    "satellite-viewer": {
-        "account": "imb0chd0dev",
-        "container": "projects",
-        "project_prefix": "ds-geospatial-impact-estimates",
-        "dirs": {"staging": "platinum", "prod": "platinum-prod"},
-    },
-    # African regional seasonal forecasts gallery (GitHub Pages)
-    # https://ocha-dap.github.io/ds-regional-forecasts/
-    "regional-forecasts": {
-        "account": "imb0chd0dev",
-        "container": "projects",
-        "project_prefix": "ds-regional-forecasts",
-        "dirs": {"assets": "processed/site-assets", "raw": "raw"},
-    },
-    # CEMS flood label corpus viewer (GitHub Pages, pages/cems-unosat/cems-flood-labels/) ONLY — the
-    # academic partner gets files directly, not via tokens. Scoped to the
-    # published platinum layer (a versioned Portolan catalog: labels
-    # GeoParquet + PMTiles + index); gold/silver/bronze stay internal. Same
-    # account as the other apps, so the existing MI grant covers it.
-    # NB: platinum/versions.json is a RECORD (semver+checksums) — update via
-    # `portolan sync`, never hand-delete the directory.
-    "cems-flood-labels": {
-        "account": "imb0chd0dev",
-        "container": "global",
-        "project_prefix": "copernicus_ems/flood",
-        "dirs": {"platinum": "platinum"},
-    },
-    # Combined flood-label corpus viewer (GitHub Pages, pages/cems-unosat/flood-labels/):
-    # CEMS + UNOSAT in one Portolan catalog (pipelines/flood_labels/platinum.py).
-    # Same scoping rule as cems-flood-labels: the platinum directory only.
-    "flood-labels": {
-        "account": "imb0chd0dev",
-        "container": "global",
-        "project_prefix": "flood_labels",
-        "dirs": {"platinum": "platinum"},
-    },
-    # SEAS5 ENSO slides (GitHub Pages, ds-seas5-skill /enso/): ~730 MB of public
-    # per-country SVG + PDF slides, read by the page straight from blob so the site
-    # itself stays small. pipeline/sync_enso_slides.py writes the folder: one
-    # <version>/ per upload (slides + _bundle.json of names, sizes, hashes) and
-    # current.json. Until the site switches over it also holds the older flat
-    # copy of the same slides. All of it is public. Same account, existing grant.
-    "seas5-skill": {
-        "account": "imb0chd0dev",
-        "container": "projects",
-        "project_prefix": "ds-seas5-skill",
-        "dirs": {"enso-slides": "processed/enso_slides"},
-    },
-}
+# NEVER mints for a caller-supplied arbitrary path — only these. The list is the file
+# allowlist.json; allowlist.py checks it here, when the service starts, and a list that
+# breaks a rule stops the service from starting (see docs/adding-an-app.md).
+ALLOWLIST = load_allowlist()
 
 _SAS_HOURS = 24
 # Reuse one credential across warm invocations (token caching handled by the SDK).
@@ -91,7 +45,7 @@ def _mint(cfg: dict, tier: str) -> dict:
     platinum_dir = cfg["dirs"][tier]
     directory = f"{cfg['project_prefix']}/{platinum_dir}"
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     exp = now + timedelta(hours=_SAS_HOURS)
     svc = DataLakeServiceClient(
         f"https://{account}.dfs.core.windows.net", credential=_CRED
