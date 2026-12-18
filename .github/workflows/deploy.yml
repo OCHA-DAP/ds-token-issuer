@@ -46,6 +46,17 @@ jobs:
           # The commit CI just checked, with history so the script can confirm it is on main.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
+      # Before signing in. Re-running an old run of this workflow, or of CI, deploys the
+      # commit of that old run. Without this step that would put older code back with no
+      # review: an allow-list entry removed since then would be public again.
+      # scripts/deploy.sh only checks that the commit is somewhere on main.
+      - name: Deploy only the tip of main
+        run: |
+          git fetch --quiet origin main
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+            echo "::error::$(git rev-parse --short HEAD) is not the tip of main ($(git rev-parse --short origin/main)); not deploying it. The tip deploys itself when its checks pass."
+            exit 1
+          fi
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Sign in to Azure as the deploy identity
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0

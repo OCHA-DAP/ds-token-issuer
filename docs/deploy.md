@@ -106,6 +106,17 @@ The workflow depends on four things. All four have been in place since 18 Decemb
 4. **The `production` environment limited to `main`**, so no other branch can ask for
    the identity token.
 
+What to expect from it:
+
+- **Every merge to `main` restarts the app**, a docs-only merge included: packages are
+  named after the commit, so each merge is a new package.
+- **Only the tip of `main` is deployed.** A run for any other commit stops with an error
+  before it signs in to Azure. This is what makes re-running an old run harmless. It
+  also means that when two merges land within a few minutes, the run for the first one
+  ends red and the second one deploys both.
+- **To go back to older code**, use `scripts/rollback.sh`, or revert the change in a
+  pull request. Do not re-run an old Deploy run.
+
 To deploy `main` again without a merge: Actions, Deploy, Run workflow.
 
 To check the set-up, for example after a failed sign-in:
