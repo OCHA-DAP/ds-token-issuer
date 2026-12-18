@@ -28,13 +28,18 @@ What the script does:
 | 3 | Saves the address of the package the app runs now | a private file in `~/.local/state/ds-token-issuer/` |
 | 4 | Uploads the new package beside the old ones | storage account `chd0tokenissuer`, container `deploy`, `token-issuer-<commit>.zip` |
 | 5 | Points the app at the new package (app setting `WEBSITE_RUN_FROM_PACKAGE`), checks the setting, restarts | the Function App |
-| 6 | Asks the live service for a pass for every registered app and uses each pass against storage | `scripts/verify.py` |
+| 6 | Waits until the live service reports this commit at `/api/version`, then asks for a pass for every registered app and uses each pass against storage | `scripts/verify.py` |
 | 7 | If anything in 5 or 6 fails, points the app back at the saved package, restarts and checks again | exits with an error |
 
 The app is restarted once, so for a short time (normally under a minute) a page that asks
 for a pass may wait or get an error and has to retry.
 
-The checks in step 6, for every app and tier:
+The checks in step 6. First, once:
+
+- `/api/version` reports the commit that was just deployed, and the same apps and tiers
+  as the allow-list in the checkout.
+
+Then, for every app and tier:
 
 - the service answers 200 with exactly the documented fields;
 - the pass is read-and-list only, for a folder;
@@ -42,8 +47,8 @@ The checks in step 6, for every app and tier:
 - the pass is refused (403) on the parent folder;
 - an app that is not registered is refused (400).
 
-A failure names its kind, for example `NOT DEPLOYED`, `MISSING FOLDER`, `TOKEN REFUSED`
-or `UNAVAILABLE`.
+A failure names its kind, for example `OTHER PACKAGE ANSWERING`, `NOT DEPLOYED`,
+`MISSING FOLDER`, `TOKEN REFUSED` or `UNAVAILABLE`.
 
 ## Go back to an older version
 
@@ -58,8 +63,8 @@ scripts/rollback.sh --to token-issuer-<commit>.zip     # switch, restart, check
 repository, on 25 September 2026.
 
 The checks compare the live service with the allow-list in your checkout. After going
-back, an app registered later than that package is reported as `NOT DEPLOYED`; that is
-expected.
+back, the allow-list is reported as different and an app registered later than that
+package as `NOT DEPLOYED`; both are expected.
 
 ## Check the live service without deploying
 

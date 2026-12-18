@@ -2,9 +2,11 @@
 
     uv run --frozen python scripts/verify.py              # check once
     uv run --frozen python scripts/verify.py --wait 300   # retry for up to 300 seconds
+    uv run --frozen python scripts/verify.py --expect-version <commit>   # after a deploy
 
-For every registered app and tier it asks the live service for a token, then uses that
-token against storage the way a browser would:
+First it asks the service which commit it runs and which apps it knows (/api/version),
+and compares both with this checkout. Then, for every registered app and tier, it asks
+for a token and uses that token against storage the way a browser would:
 
   1. the service answers 200 with the documented fields;
   2. the token is read-and-list only and scoped to a folder;
@@ -113,8 +115,44 @@ def check_unknown_app_refused() -> str | None:
     return None
 
 
-def run_once() -> list[tuple[str, str | None]]:
-    results = [
+def check_version(expect_version: str | None, allow_no_version: bool) -> str | None:
+    """Compare what the service says it runs with this checkout."""
+    url = ISSUER_URL.rsplit("/", 1)[0] + "/version"
+    try:
+        status, raw = _get(url)
+    except (urllib.error.URLError, TimeoutError) as err:
+        return f"UNAVAILABLE: the service did not answer ({err})"
+    if status == 404:
+        if allow_no_version:
+            return None
+        return (
+            "NO VERSION ADDRESS: the running package is older than /api/version, "
+            "so it is not the code in this checkout"
+        )
+    if status != 200:
+        return f"UNAVAILABLE: {url} answered {status}: {raw[:200]!r}"
+    try:
+        body = json.loads(raw)
+        live_version, live_apps = body["version"], body["apps"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return f"BROKEN CONTRACT: unexpected answer from {url}: {raw[:120]!r}"
+    if expect_version is not None and live_version != expect_version:
+        return f"OTHER PACKAGE ANSWERING: live is {live_version}, expected {expect_version}"
+    here = {app_id: list(cfg["dirs"]) for app_id, cfg in function_app.ALLOWLIST.items()}
+    if live_apps != here:
+        only_live = sorted(set(live_apps) - set(here))
+        only_here = sorted(set(here) - set(live_apps))
+        return (
+            f"DIFFERENT ALLOW-LIST: live version {live_version} "
+            f"(only live: {only_live}, only in this checkout: {only_here}, "
+            "or the tiers of a shared app differ)"
+        )
+    return None
+
+
+def run_once(expect_version: str | None, allow_no_version: bool) -> list[tuple[str, str | None]]:
+    results = [("version and allow-list", check_version(expect_version, allow_no_version))]
+    results += [
         (f"{app_id} / {tier}", check_scope(app_id, tier, cfg))
         for app_id, cfg in function_app.ALLOWLIST.items()
         for tier in cfg["dirs"]
@@ -129,10 +167,19 @@ def main() -> int:
         "--wait", type=int, default=0, metavar="SECONDS",
         help="keep retrying for this long before giving up (use after a restart)",
     )
+    parser.add_argument(
+        "--expect-version", metavar="COMMIT",
+        help="fail unless the service says it runs this commit (the deploy passes it)",
+    )
+    parser.add_argument(
+        "--allow-no-version", action="store_true",
+        help="accept a running package that has no /api/version (packages built before "
+        "it existed; used when going back to one)",
+    )
     args = parser.parse_args()
     deadline = time.monotonic() + args.wait
     while True:
-        results = run_once()
+        results = run_once(args.expect_version, args.allow_no_version)
         failed = [r for r in results if r[1] is not None]
         if not failed or time.monotonic() >= deadline:
             break
