@@ -1,7 +1,7 @@
 # Deploy main to the live Function App after its checks pass.
 #
-# NOT ACTIVE YET. It needs a deploy identity from OCHA IT (requested 17 December 2026).
-# docs/deploy.md, "Deploys from GitHub", lists what has to exist before this is merged.
+# What it depends on (the deploy identity, its trust of this repository, three variables)
+# has existed since 18 December 2026. docs/deploy.md, "Deploys from GitHub", lists it.
 #
 # How it signs in: GitHub gives the job a short-lived identity token that says "I am a
 # job of OCHA-DAP/ds-token-issuer in the production environment". Azure is told to

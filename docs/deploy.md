@@ -7,7 +7,7 @@ Anyone whose Azure account holds **Website Contributor** on the Function App
 science team's ADM accounts. The script needs `az`, `uv`, `zip`, `unzip`, `git` and
 `python3`.
 
-Deploys from GitHub Actions wait on a deploy identity from OCHA IT; see
+A merge to `main` also deploys by itself from GitHub Actions; see
 [Deploys from GitHub](#deploys-from-github) below.
 
 ## Deploy
@@ -77,14 +77,16 @@ pass on `main`, so a merge deploys itself. It signs in to Azure without any stor
 password: GitHub issues the job a short-lived identity token, and Azure accepts that
 token for one managed identity.
 
-Before the workflow can work, four things must exist:
+The workflow depends on four things. All four have been in place since 18 December 2026:
 
-1. **The identity** (OCHA IT): a user-assigned managed identity in resource group
-   `IMB-CHD-DataScience-EastUS2`, with **Website Contributor** on `chd-ds-token-issuer`
-   only. Its own identity, not one shared with another app: whichever repository an
-   identity trusts can deploy every app that identity has a role on.
-2. **The trust** (IT, or the team if it holds Managed Identity Contributor on the
-   identity): a federated credential on that identity with exactly
+1. **The identity** (created by OCHA IT): user-assigned managed identity
+   `chd-ds-token-issuer-deploy` in resource group `IMB-CHD-DataScience-EastUS2`, with
+   **Website Contributor** on `chd-ds-token-issuer` only. Its own identity, not one
+   shared with another app: whichever repository an identity trusts can deploy every app
+   that identity has a role on.
+2. **The trust** (set by the team, which holds Managed Identity Contributor on the
+   identity): federated credential `github-ds-token-issuer-production` on that identity,
+   with exactly
 
    | Field | Value |
    |---|---|
@@ -101,10 +103,19 @@ Before the workflow can work, four things must exist:
    Environments). They are identifiers, not secrets:
    `AZURE_CLIENT_ID` (the identity's client ID), `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID` (`3767353a-61dc-440a-b098-a362318edbe0`).
-4. **The `production` environment limited to `main`**: already set.
+4. **The `production` environment limited to `main`**, so no other branch can ask for
+   the identity token.
 
-Then start the workflow once by hand (Actions, Deploy, Run workflow) and read its log
-before relying on it.
+To deploy `main` again without a merge: Actions, Deploy, Run workflow.
+
+To check the set-up, for example after a failed sign-in:
+
+```bash
+az identity federated-credential list --identity-name chd-ds-token-issuer-deploy \
+  -g IMB-CHD-DataScience-EastUS2 --query "[].{name:name, subject:subject}" -o table
+gh api repos/OCHA-DAP/ds-token-issuer/environments/production/variables \
+  -q '.variables[] | "\(.name)=\(.value)"'
+```
 
 ## What not to do
 
