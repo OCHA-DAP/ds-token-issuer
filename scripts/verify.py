@@ -136,6 +136,8 @@ def check_version(expect_version: str | None, allow_no_version: bool) -> str | N
         live_version, live_apps = body["version"], body["apps"]
     except (json.JSONDecodeError, KeyError, TypeError):
         return f"BROKEN CONTRACT: unexpected answer from {url}: {raw[:120]!r}"
+    if not isinstance(live_apps, dict):
+        return f'BROKEN CONTRACT: "apps" from {url} is not an object: {raw[:120]!r}'
     if expect_version is not None and live_version != expect_version:
         return f"OTHER PACKAGE ANSWERING: live is {live_version}, expected {expect_version}"
     here = {app_id: list(cfg["dirs"]) for app_id, cfg in function_app.ALLOWLIST.items()}
