@@ -18,7 +18,7 @@
 #      checks again, and exits with an error.
 #
 # Needs: az signed in to OCHA-PROD with Website Contributor on the app, plus uv, zip,
-# unzip, git and python3. It reads the app's storage connection from the app's own
+# unzip and git. It reads the app's storage connection from the app's own
 # settings; nothing secret is printed or written inside the repository.
 #
 # Never deploy this app with `az functionapp deployment source config-zip`: on
@@ -26,7 +26,7 @@
 # that uses the service lost its data for an hour.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-need az uv zip unzip git python3
+need az uv zip unzip git
 cd "$REPO_ROOT"
 
 say "checks before touching anything"
@@ -48,11 +48,13 @@ local_bytes="$(wc -c <"$zip_path" | tr -d ' ')"
 say "read the app's storage connection and the package it runs now"
 load_storage_connection
 previous_url="$(current_package_url)"
-case "$previous_url" in
-  https://*.blob.core.windows.net/*) ;;
-  *) fail "the app's $PACKAGE_SETTING is not a storage address, so there is nothing to go
-back to. Stop and look at the app's settings by hand before deploying." ;;
-esac
+# The same test point_app_at applies. If the address the app holds now would be refused
+# there, this script could switch but not go back, so it must not start.
+is_package_address "$previous_url" \
+  || fail "the app's $PACKAGE_SETTING (${#previous_url} characters) is not the address of a zip in
+the '$PACKAGE_CONTAINER' container with a storage token, so this script could not put it back
+if the new package failed. Nothing was uploaded or changed. Look at the app's settings
+by hand before deploying."
 previous_name="$(package_name_of "$previous_url")"
 # Keep the way back in a private file outside the repository, in case this script is
 # interrupted after the switch.
@@ -86,7 +88,14 @@ go_back() {
   [ "$switched" = 1 ] || return 0
   switched=0
   printf '\n==> GOING BACK to %s\n' "$previous_name" >&2
-  point_app_at "$previous_url"
+  # In a subshell, so that a failure here comes back to this function instead of ending
+  # the script with no word on what state the app is in.
+  if ! ( point_app_at "$previous_url" ); then
+    printf '\n==> COULD NOT GO BACK. The app may still be on %s, which did not pass its checks.\n' "$name" >&2
+    printf '    Put it back by hand now:\n\n        scripts/rollback.sh --to %s\n\n' "$previous_name" >&2
+    printf '    The address it ran before is also saved in %s\n' "$rollback_file" >&2
+    return 0
+  fi
   uv run --frozen python scripts/verify.py --wait 300 --allow-no-version >&2 || true
   printf '==> The app is back on %s. Its checks are printed above. A check that says\n' "$previous_name" >&2
   printf '    NOT DEPLOYED is expected for an app the older package does not know.\n' >&2
