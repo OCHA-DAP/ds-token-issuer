@@ -13,7 +13,11 @@
 # A real token cannot be made here; scripts/verify.py checks that after a deploy.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-need docker unzip curl python3
+need docker unzip curl uv
+# uv's Python, not "python3": on a machine with pyenv, python3 can be a shim that
+# fails when the pinned version is not installed. --project, because this script
+# does not change into the repository.
+py() { uv run --frozen --project "$REPO_ROOT" python "$@"; }
 
 zip_path="${1:?usage: scripts/host_check.sh <package.zip>}"
 [ -f "$zip_path" ] || fail "no such file: $zip_path"
@@ -60,8 +64,8 @@ if [ "$code" != "503" ] || [[ "$json" != *'"mint_failed"'* ]]; then
 fi
 say "registered app -> 503 mint_failed (libraries loaded; no identity in a test container)"
 
-want="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$work/wwwroot/build_info.json")"
-got="$(curl -s -m 60 "http://127.0.0.1:$PORT/api/version" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
+want="$(py -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit"])' "$work/wwwroot/build_info.json")"
+got="$(curl -s -m 60 "http://127.0.0.1:$PORT/api/version" | py -c 'import json,sys; print(json.load(sys.stdin)["version"])')"
 [ "$got" = "$want" ] || fail "/api/version says $got but the package was built from $want"
 say "/api/version -> $got"
 say "the package starts and answers in the Functions runtime"
