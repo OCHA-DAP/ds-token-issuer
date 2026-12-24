@@ -6,8 +6,8 @@ Anyone whose Azure account holds **Website Contributor** on the Function App
 `chd-ds-token-issuer` (subscription OCHA-PROD). Since 17 December 2026 that is the data
 science team's ADM accounts. The script needs `az`, `uv`, `zip`, `unzip` and `git`.
 
-Deploys from GitHub Actions are planned and wait on a deploy identity from OCHA IT
-([ADR-0003](decisions/0003-one-deploy-script-with-a-way-back.md)).
+A merge to `main` also deploys by itself from GitHub Actions; see
+[Deploys from GitHub](#deploys-from-github) below.
 
 ## Deploy
 
@@ -73,6 +73,64 @@ uv run python scripts/verify.py
 
 This uses only the public address, so it needs no Azure sign-in. The same check runs
 every morning in GitHub Actions (workflow *Live check*).
+
+## Deploys from GitHub
+
+The workflow `.github/workflows/deploy.yml` runs `scripts/deploy.sh` after the checks
+pass on `main`, so a merge deploys itself. It signs in to Azure without any stored
+password: GitHub issues the job a short-lived identity token, and Azure accepts that
+token for one managed identity.
+
+The workflow depends on four things. All four have been in place since 18 December 2026:
+
+1. **The identity** (created by OCHA IT): user-assigned managed identity
+   `chd-ds-token-issuer-deploy` in resource group `IMB-CHD-DataScience-EastUS2`, with
+   **Website Contributor** on `chd-ds-token-issuer` only. Its own identity, not one
+   shared with another app: whichever repository an identity trusts can deploy every app
+   that identity has a role on.
+2. **The trust** (set by the team, which holds Managed Identity Contributor on the
+   identity): federated credential `github-ds-token-issuer-production` on that identity,
+   with exactly
+
+   | Field | Value |
+   |---|---|
+   | Issuer | `https://token.actions.githubusercontent.com` |
+   | Subject | `repo:OCHA-DAP@5087346/ds-token-issuer@1501152000:environment:production` |
+   | Audience | `api://AzureADTokenExchange` |
+
+   The subject was read from a real run of this repository on 17 December 2026. Azure
+   accepts a wrong subject without complaint and the sign-in then fails, so copy it
+   exactly. The numbers are GitHub's IDs for the organisation and the repository; the
+   name-only form (`repo:OCHA-DAP/ds-token-issuer:...`) does not match for this
+   repository.
+3. **Three variables** on the `production` environment of this repository (Settings,
+   Environments). They are identifiers, not secrets:
+   `AZURE_CLIENT_ID` (the identity's client ID), `AZURE_TENANT_ID`,
+   `AZURE_SUBSCRIPTION_ID` (`3767353a-61dc-440a-b098-a362318edbe0`).
+4. **The `production` environment limited to `main`**, so no other branch can ask for
+   the identity token.
+
+What to expect from it:
+
+- **Every merge to `main` restarts the app**, a docs-only merge included: packages are
+  named after the commit, so each merge is a new package.
+- **Only the tip of `main` is deployed.** A run for any other commit stops with an error
+  before it signs in to Azure. This is what makes re-running an old run harmless. It
+  also means that when two merges land within a few minutes, the run for the first one
+  ends red and the second one deploys both.
+- **To go back to older code**, use `scripts/rollback.sh`, or revert the change in a
+  pull request. Do not re-run an old Deploy run.
+
+To deploy `main` again without a merge: Actions, Deploy, Run workflow.
+
+To check the set-up, for example after a failed sign-in:
+
+```bash
+az identity federated-credential list --identity-name chd-ds-token-issuer-deploy \
+  -g IMB-CHD-DataScience-EastUS2 --query "[].{name:name, subject:subject}" -o table
+gh api repos/OCHA-DAP/ds-token-issuer/environments/production/variables \
+  -q '.variables[] | "\(.name)=\(.value)"'
+```
 
 ## What not to do
 

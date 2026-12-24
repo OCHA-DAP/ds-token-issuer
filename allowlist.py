@@ -20,8 +20,10 @@ ALLOWLIST_FILE = Path(__file__).resolve().parent / "allowlist.json"
 ACCOUNTS_THE_IDENTITY_CAN_READ = frozenset({"imb0chd0dev"})
 
 ENTRY_FIELDS = {"page", "holds", "account", "container", "project_prefix", "dirs"}
-_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-_CONTAINER = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# Used with fullmatch, never match: "$" also matches just before a final newline, so
+# match would accept "my-app\n".
+_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+_CONTAINER = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _FORBIDDEN_IN_PATH = set("\\?#*")
 
 
@@ -43,7 +45,7 @@ def _check_folder(where: str, path: object) -> None:
 
 def _check_entry(app_id: str, entry: object) -> None:
     where = f"app {app_id!r}"
-    if not _NAME.match(app_id):
+    if not _NAME.fullmatch(app_id):
         raise AllowlistError(f"{where}: app names are lower-case words joined by hyphens")
     if not isinstance(entry, dict):
         raise AllowlistError(f"{where}: must be an object")
@@ -59,19 +61,20 @@ def _check_entry(app_id: str, entry: object) -> None:
                 f"{where}: {field!r} must say in a sentence "
                 + ("which page uses this" if field == "page" else "what the folder holds")
             )
-    if entry["account"] not in ACCOUNTS_THE_IDENTITY_CAN_READ:
+    account = entry["account"]
+    if not isinstance(account, str) or account not in ACCOUNTS_THE_IDENTITY_CAN_READ:
         raise AllowlistError(
             f"{where}: the service's identity cannot read storage account "
-            f"{entry['account']!r} (it can read {sorted(ACCOUNTS_THE_IDENTITY_CAN_READ)})"
+            f"{account!r} (it can read {sorted(ACCOUNTS_THE_IDENTITY_CAN_READ)})"
         )
-    if not isinstance(entry["container"], str) or not _CONTAINER.match(entry["container"]):
+    if not isinstance(entry["container"], str) or not _CONTAINER.fullmatch(entry["container"]):
         raise AllowlistError(f"{where}: {entry['container']!r} is not a container name")
     _check_folder(f"{where}, project_prefix", entry["project_prefix"])
     dirs = entry["dirs"]
     if not isinstance(dirs, dict) or not dirs:
         raise AllowlistError(f"{where}: 'dirs' must map at least one tier to a folder")
     for tier, folder in dirs.items():
-        if not _NAME.match(tier):
+        if not _NAME.fullmatch(tier):
             raise AllowlistError(
                 f"{where}: tier {tier!r}: tier names are lower-case words joined by hyphens"
             )
