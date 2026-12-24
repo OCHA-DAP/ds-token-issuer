@@ -4,8 +4,7 @@
 
 Anyone whose Azure account holds **Website Contributor** on the Function App
 `chd-ds-token-issuer` (subscription OCHA-PROD). Since 17 December 2026 that is the data
-science team's ADM accounts. The script needs `az`, `uv`, `zip`, `unzip`, `git` and
-`python3`.
+science team's ADM accounts. The script needs `az`, `uv`, `zip`, `unzip` and `git`.
 
 Deploys from GitHub Actions are planned and wait on a deploy identity from OCHA IT
 ([ADR-0003](decisions/0003-one-deploy-script-with-a-way-back.md)).
