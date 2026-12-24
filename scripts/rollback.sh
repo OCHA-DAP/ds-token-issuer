@@ -45,7 +45,7 @@ case "$1" in
     # the script, and an empty address would reach the app.
     target_url="$(package_url_for "$target")"
     point_app_at "$target_url"
-    uv run --frozen python scripts/verify.py --wait 300 \
+    uv run --frozen python scripts/verify.py --wait 300 --allow-no-version \
       || fail "checks did not all pass after switching to $target (see above; apps registered
 after that package was built are expected to show NOT DEPLOYED)"
     ;;

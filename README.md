@@ -58,6 +58,19 @@ answers for `app=satellite-viewer`, `tier=prod`.
 An app or tier that is not on the allow-list gets **400**. If Azure cannot issue the
 signing key, the answer is **503** with `"error": "mint_failed"`.
 
+To see what is running:
+
+```
+GET /api/version
+```
+
+```jsonc
+{
+  "version": "a04e7981c2d3",   // the commit of this repository the service was built from
+  "apps": { "satellite-viewer": ["staging", "prod"], "flood-labels": ["platinum"] }
+}
+```
+
 In a page:
 
 ```js

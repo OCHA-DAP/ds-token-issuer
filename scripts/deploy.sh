@@ -12,7 +12,8 @@
 #   4. Uploads the new package beside the old one, under a name that carries the commit
 #      (deploy/token-issuer-<commit>.zip). The running package is never overwritten.
 #   5. Points the app at the new package and restarts it.
-#   6. Checks every registered app and tier against the live service (scripts/verify.py).
+#   6. Waits until the live service says it runs this commit, then checks every
+#      registered app and tier against it (scripts/verify.py).
 #   7. If any check fails: points the app back at the remembered package, restarts,
 #      checks again, and exits with an error.
 #
@@ -65,7 +66,7 @@ say "now running: $previous_name (address saved in $rollback_file)"
 
 if [ "$previous_name" = "$name" ]; then
   say "the app already runs $name; checking it and changing nothing"
-  uv run --frozen python scripts/verify.py --wait 120
+  uv run --frozen python scripts/verify.py --wait 120 --expect-version "$sha"
   exit 0
 fi
 
@@ -95,7 +96,7 @@ go_back() {
     printf '    The address it ran before is also saved in %s\n' "$rollback_file" >&2
     return 0
   fi
-  uv run --frozen python scripts/verify.py --wait 300 >&2 || true
+  uv run --frozen python scripts/verify.py --wait 300 --allow-no-version >&2 || true
   printf '==> The app is back on %s. Its checks are printed above. A check that says\n' "$previous_name" >&2
   printf '    NOT DEPLOYED is expected for an app the older package does not know.\n' >&2
 }
@@ -103,12 +104,10 @@ trap go_back EXIT
 trap 'exit 130' INT TERM
 point_app_at "$new_url"
 
-# Known limit: these checks cannot tell which package answered. Straight after a
-# restart an instance of the old package may still answer, so a deploy that changes no
-# allow-list entry can pass on the old code for a moment. The checks still prove the
-# service works; a version address that closes this gap is proposed separately.
+# --expect-version makes the checks wait until the NEW package answers: straight after
+# a restart an instance of the old one can still be serving.
 say "check every registered app against the live service (waits up to 5 minutes)"
-uv run --frozen python scripts/verify.py --wait 300 \
+uv run --frozen python scripts/verify.py --wait 300 --expect-version "$sha" \
   || fail "the new package did not pass its checks; putting the app back on $previous_name"
 
 switched=0

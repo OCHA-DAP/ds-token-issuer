@@ -66,9 +66,10 @@ Option 1.
 * Bad, because the script reads the storage connection string from the app's settings;
   whoever can deploy can also read that secret. Running from a package with the app's
   identity instead would remove it, and needs a role grant from IT.
-* Bad, because the checks cannot yet tell which package answered them, so a deploy that
-  changes no allow-list entry could pass on the old code for a moment after the restart.
-  A version address is proposed to close that.
+* Bad, because the checks could not at first tell which package answered them, so a
+  deploy that changed no allow-list entry could pass on the old code for a moment after
+  the restart. Closed since: every package carries its commit, the service reports it at
+  `/api/version`, and the deploy waits for it.
 * Bad, because old packages accumulate in storage (about 8 MB each) until someone
   removes them.
 
