@@ -1,11 +1,15 @@
 ---
-status: "accepted"
+status: "proposed"
 date: 2026-12-17
-deciders: Zack Arno
-consulted: Tristan Downing
+deciders: Zack Arno, Tristan Downing
 ---
 
 # One deploy script for laptops and CI, with commit-named packages and a way back
+
+> **Proposed, not yet agreed.** The scripts described here are on `main` and are how the
+> repository deploys today, but nobody other than their author has reviewed the choice.
+> In particular it replaces an earlier plan to use Microsoft's `Azure/functions-action`
+> for deploys from GitHub (option 2 below). Change the status when the deciders agree.
 
 ## Context and Problem Statement
 
