@@ -39,6 +39,8 @@ HTTPS-only off, basic-auth publishing off.
 | Deploy, restart, read and change app settings | Accounts with **Website Contributor** on the Function App: the data science team's ADM accounts, since 17 December 2026 |
 | Merge to `main` | Needs a code owner's approval ([CODEOWNERS](../.github/CODEOWNERS)) |
 | Give the identity access to another storage account | OCHA IT only |
+| Deploy from GitHub Actions | Identity `chd-ds-token-issuer-deploy` (Website Contributor on this app only), which accepts only jobs of this repository's `production` environment. See [deploy.md](deploy.md#deploys-from-github) |
+| Change which repository that identity trusts | Accounts with **Managed Identity Contributor** on it: the team's ADM accounts, since 18 December 2026 |
 | Create identities, apps or plans | OCHA IT only |
 
 Between 15 October and 17 December 2026 no team account could deploy: a change of role
@@ -47,10 +49,6 @@ assignments on the resource group left this app out. If a deploy fails with
 
 ## Things that will need OCHA IT
 
-- **A deploy identity for GitHub Actions** (requested 17 December 2026): a
-  user-assigned managed identity with Website Contributor on this app only, on which the
-  team holds Managed Identity Contributor so it can set which repository and branch
-  GitHub may deploy from.
 - **Any other storage account**: the identity needs Storage Blob Data Reader on it
   before an app there can be registered.
 - **A new hosting plan before 30 September 2028**: Microsoft retires the Linux
