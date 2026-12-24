@@ -7,7 +7,7 @@ storage. No password or storage key is stored anywhere.
 - **Address:** `https://chd-ds-token-issuer.azurewebsites.net/api/token`
 - **Runs as:** the Azure Function App `chd-ds-token-issuer` (details in
   [docs/infrastructure.md](docs/infrastructure.md))
-- **Used by:** every page listed in the allow-list in [`function_app.py`](function_app.py)
+- **Used by:** every page listed in the allow-list, [`allowlist.json`](allowlist.json)
 
 The code lived in `OCHA-DAP/ds-geospatial-impact-estimates` (folder `token-issuer/`)
 until December 2026. Its history moved here with it. Why it moved:
@@ -114,7 +114,9 @@ scripts/host_check.sh "$(scripts/build.sh)"  # start the package in the Function
 
 | Path | What it is |
 |---|---|
-| `function_app.py` | The service: the allow-list and the one HTTP function |
+| `allowlist.json` | The allow-list: which apps get a pass, and for which folder |
+| `allowlist.py` | Loads the allow-list and refuses one that breaks a rule |
+| `function_app.py` | The service: the one HTTP function |
 | `host.json` | Azure Functions host settings |
 | `pyproject.toml`, `uv.lock` | Libraries and their exact versions |
 | `scripts/` | Build, deploy, go back, and check |

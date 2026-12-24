@@ -1,0 +1,44 @@
+{
+  "satellite-viewer": {
+    "account": "imb0chd0dev",
+    "container": "projects",
+    "project_prefix": "ds-geospatial-impact-estimates",
+    "dirs": {
+      "staging": "platinum",
+      "prod": "platinum-prod"
+    }
+  },
+  "regional-forecasts": {
+    "account": "imb0chd0dev",
+    "container": "projects",
+    "project_prefix": "ds-regional-forecasts",
+    "dirs": {
+      "assets": "processed/site-assets",
+      "raw": "raw"
+    }
+  },
+  "cems-flood-labels": {
+    "account": "imb0chd0dev",
+    "container": "global",
+    "project_prefix": "copernicus_ems/flood",
+    "dirs": {
+      "platinum": "platinum"
+    }
+  },
+  "flood-labels": {
+    "account": "imb0chd0dev",
+    "container": "global",
+    "project_prefix": "flood_labels",
+    "dirs": {
+      "platinum": "platinum"
+    }
+  },
+  "seas5-skill": {
+    "account": "imb0chd0dev",
+    "container": "projects",
+    "project_prefix": "ds-seas5-skill",
+    "dirs": {
+      "enso-slides": "processed/enso_slides"
+    }
+  }
+}
